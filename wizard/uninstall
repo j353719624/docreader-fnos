@@ -1,0 +1,33 @@
+[
+  {
+    "stepTitle": "确认卸载",
+    "items": [
+      {
+        "type": "radio",
+        "field": "wizard_keep_data",
+        "label": "数据保留选项",
+        "initValue": "keep",
+        "options": [
+          {
+            "label": "保留数据（推荐）- 将来重新安装时可恢复",
+            "value": "keep"
+          },
+          {
+            "label": "删除所有数据 - 此操作不可恢复！",
+            "value": "delete"
+          }
+        ],
+        "rules": [
+          {
+            "required": true,
+            "message": "请选择数据处理方式"
+          }
+        ]
+      },
+      {
+        "type": "tips",
+        "helpText": "本服务无持久业务数据（解析按请求进行），仅日志会随卸载删除。卸载前会自动停止解析进程并确认退出。"
+      }
+    ]
+  }
+]
