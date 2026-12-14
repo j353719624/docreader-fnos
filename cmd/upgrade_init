@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# 功能：覆盖升级的前置处理：停止解析进程（服务无持久数据，无需快照）。完全自包含。
+set -uo pipefail
+
+APP_NAME="${TRIM_APPNAME:-docreader}"
+PKGVAR="${TRIM_PKGVAR:-/vol2/@appdata/${APP_NAME}}"
+LOG_FILE="${PKGVAR}/logs/app.log"
+
+log_msg() {
+    mkdir -p "${PKGVAR}/logs" 2>/dev/null || true
+    printf '%s - %s\n' "$(date '+%F %T')" "$1" >> "$LOG_FILE" 2>/dev/null || true
+}
+
+service_pids() {
+    local owner
+    if [[ "$(id -u)" == "0" ]]; then
+        owner="$(stat -c '%u' "$PKGVAR" 2>/dev/null || true)"
+    else
+        owner="$(id -u)"
+    fi
+    if [[ -n "$owner" && "$owner" != "0" ]]; then
+        pgrep -u "$owner" -f "docreader\.main" 2>/dev/null || true
+    fi
+}
+
+log_msg "upgrade_init: ${TRIM_OLD_APPVER:-unknown} -> ${TRIM_APPVER:-unknown}"
+if [[ -n "$(service_pids)" ]]; then
+    service_pids | xargs -r kill 2>/dev/null || true
+fi
+i=0
+while [[ -n "$(service_pids)" ]] && (( i < 30 )); do
+    sleep 1
+    i=$((i + 1))
+done
+if [[ -n "$(service_pids)" ]]; then
+    service_pids | xargs -r kill -9 2>/dev/null || true
+    sleep 1
+fi
+log_msg "upgrade_init: 完成"
+exit 0
