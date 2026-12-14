@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# 功能：应用设置保存后生效。按设置页端口重启服务；新端口启动失败自动回滚原配置。
+set -euo pipefail
+
+source "${TRIM_APPDEST:-/var/apps/docreader/target}/scripts/common.sh"
+
+load_env
+OLD_PORT="$DOCREADER_PORT"
+DOCREADER_PORT="${wizard_port:-$OLD_PORT}"
+DOCREADER_PORT="${DOCREADER_PORT:-50051}"
+
+is_uint "$DOCREADER_PORT" && (( 10#${DOCREADER_PORT} >= 1024 && 10#${DOCREADER_PORT} <= 65535 )) \
+  || fail "端口必须是 1024-65535 的整数，当前值：${DOCREADER_PORT}"
+
+if [[ "$DOCREADER_PORT" == "$OLD_PORT" ]]; then
+    log_msg "config_callback: 设置未变化"
+    echo "CONFIG-CALLBACK-DONE"
+    exit 0
+fi
+
+if port_in_use; then
+    fail "端口 ${DOCREADER_PORT} 已被其他程序占用，设置未保存，请更换端口"
+fi
+
+cp -f "$ENV_FILE" "${ENV_FILE}.prev"
+save_env "$DOCREADER_PORT"
+log_msg "config_callback: port=${DOCREADER_PORT}"
+
+stop_service 30 || true
+if ! bash "${APP_BASE}/cmd/main" start; then
+    log_msg "ERROR: 新端口下启动失败，回滚到之前的配置"
+    stop_service 10 || true
+    mv -f "${ENV_FILE}.prev" "$ENV_FILE"
+    bash "${APP_BASE}/cmd/main" start || true
+    fail "DocReader 用新端口启动失败，已恢复原配置，请查看 ${ERR_LOG}"
+fi
+rm -f "${ENV_FILE}.prev"
+
+echo "CONFIG-CALLBACK-DONE"
