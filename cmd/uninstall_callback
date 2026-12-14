@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# 功能：卸载后清理。仅当卸载向导选择“删除所有数据”时删除日志与运行文件。
+#       本服务无持久业务数据；数据保留选项是单选 wizard_keep_data（keep/delete，默认 keep）。
+set -uo pipefail
+
+APP_NAME="${TRIM_APPNAME:-docreader}"
+PKGVAR="${TRIM_PKGVAR:-/vol2/@appdata/${APP_NAME}}"
+PKGETC="${TRIM_PKGETC:-/vol2/@appconf/${APP_NAME}}"
+lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
+
+remove_data="false"
+case "$(lower "${wizard_keep_data:-keep}")" in
+  delete|remove) remove_data="true" ;;
+esac
+case "$(lower "${wizard_remove_data:-false}")" in
+  true|1|yes|on) remove_data="true" ;;
+esac
+
+case "$remove_data" in
+  true)
+    rm -rf "${PKGVAR}/logs" "${PKGVAR}/run" "${PKGETC}/docreader.env"
+    echo "uninstall_callback: 数据已删除"
+    ;;
+  *)
+    echo "uninstall_callback: 日志已保留于 ${PKGVAR}/logs"
+    ;;
+esac
+exit 0
