@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# 功能：安装前置处理。在应用文件落盘之前执行，完全自包含（不依赖 target 目录）。
+#   1. 结束上次卸载/回滚遗留的本应用解析进程；
+#   2. 校验向导参数与端口占用；依赖应用（Python 3.12）由飞牛按 install_dep_apps 保证先装。
+# 返回：0 通过；1 失败（错误信息写入 TRIM_TEMP_LOGFILE）。
+set -euo pipefail
+
+APP_NAME="${TRIM_APPNAME:-docreader}"
+PKGVAR="${TRIM_PKGVAR:-/vol2/@appdata/${APP_NAME}}"
+LOG_FILE="${PKGVAR}/logs/app.log"
+
+log_msg() {
+    mkdir -p "${PKGVAR}/logs" 2>/dev/null || true
+    printf '%s - %s\n' "$(date '+%F %T')" "$1" >> "$LOG_FILE" 2>/dev/null || true
+}
+
+fail() {
+    log_msg "ERROR: $1"
+    printf '%s\n' "$1" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true
+    printf '%s\n' "$1" >&2
+    exit 1
+}
+
+is_uint() {
+    [[ "${1:-}" =~ ^[0-9]+$ ]]
+}
+
+port_in_use() {
+    [[ -n "$(ss -Hltn 2>/dev/null | awk -v p=":$1" '$4 ~ p"$"' || true)" ]]
+}
+
+# 本应用解析进程（应用专属包用户名下、命令行含 docreader.main），不按进程名一刀切
+service_pids() {
+    local owner
+    if [[ "$(id -u)" == "0" ]]; then
+        owner="$(stat -c '%u' "$PKGVAR" 2>/dev/null || true)"
+    else
+        owner="$(id -u)"
+    fi
+    if [[ -n "$owner" && "$owner" != "0" ]]; then
+        pgrep -u "$owner" -f "docreader\.main" 2>/dev/null || true
+    fi
+}
+
+log_msg "install_init: 开始"
+
+# 1) 遗留进程（上次卸载或安装失败后没停干净）：占着端口，不清掉新实例起不来
+if [[ -n "$(service_pids)" ]]; then
+    log_msg "install_init: 发现遗留的解析进程，先结束"
+    service_pids | xargs -r kill 2>/dev/null || true
+    i=0
+    while [[ -n "$(service_pids)" ]] && (( i < 30 )); do
+        sleep 1
+        i=$((i + 1))
+    done
+    service_pids | xargs -r kill -9 2>/dev/null || true
+    sleep 1
+fi
+
+# 2) 参数校验
+port="${wizard_port:-}"
+if ! is_uint "$port" || (( 10#$port < 1024 || 10#$port > 65535 )); then
+    fail "端口必须是 1024-65535 的整数，当前：${port:-空}"
+fi
+if port_in_use "$port"; then
+    fail "端口 ${port} 已被其他程序占用，请在安装向导中更换端口后重试"
+fi
+
+log_msg "install_init: 校验通过 (port=${port})"
+exit 0
