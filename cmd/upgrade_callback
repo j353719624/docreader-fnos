@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# 功能：覆盖升级的后置处理。与安装后初始化完全相同：校验依赖应用与虚拟环境、
+#       按向导（未提供则沿用已保存值）启动并验证。
+exec bash "/var/apps/${TRIM_APPNAME:-docreader}/cmd/install_callback" "$@"
