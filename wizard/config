@@ -1,0 +1,25 @@
+[
+  {
+    "stepTitle": "服务参数",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_port",
+        "label": "gRPC 端口",
+        "rules": [
+          { "required": true, "message": "请填写端口" },
+          { "pattern": "^[0-9]{4,5}$", "message": "端口必须是 4 到 5 位数字" }
+        ]
+      }
+    ]
+  },
+  {
+    "stepTitle": "说明",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "保存后应用会按新端口重启服务。修改端口后，客户端的连接地址需要同步修改。"
+      }
+    ]
+  }
+]
