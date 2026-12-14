@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# 功能：应用运行控制。start / stop / status。
+set -euo pipefail
+
+source "${TRIM_APPDEST:-/var/apps/docreader/target}/scripts/common.sh"
+
+case "${1:-}" in
+  start)
+    load_env
+    if is_running; then
+        if wait_ready 30; then
+            echo "already running"
+            exit 0
+        fi
+        echo "解析进程在运行但端口未就绪，重启它"
+        stop_service 30 || fail "无响应的解析进程无法结束，请查看 ${LOG_FILE}"
+    fi
+    if port_in_use; then
+        fail "端口 $(port) 已被其他程序占用，请到应用设置中更换端口"
+    fi
+    [[ -d "$APP_DIR" ]] || fail "应用文件不完整：缺少 ${APP_DIR}"
+    [[ -x "$VENV/bin/python" ]] || fail "虚拟环境不完整，请重新安装应用"
+    PYBIN="$(find_python312)" || fail "依赖应用 Python 3.12 未安装，请先在应用中心安装 Python 3.12"
+    repair_venv "$PYBIN"
+    mkdir -p "$LOG_DIR" "${PKGVAR}/run"
+    cd "$APP_DIR"
+    DOCREADER_GRPC_PORT="$(port)" \
+        nohup "$VENV/bin/python" -m docreader.main >> "$ERR_LOG" 2>&1 &
+    if wait_ready 60; then
+        echo "docreader started on port $(port)"
+        exit 0
+    fi
+    stop_service 10 || true
+    fail "DocReader 启动失败（60 秒内端口未就绪），请查看 ${ERR_LOG}"
+    ;;
+  stop)
+    load_env
+    stop_service 30 || true
+    if is_running; then
+        log_msg "ERROR: stop 之后解析进程仍在运行"
+        echo "docreader stop failed: process still alive"
+        exit 1
+    fi
+    echo "docreader stopped"
+    ;;
+  status)
+    load_env
+    is_running && exit 0
+    exit 3
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|status}" >&2
+    exit 1
+    ;;
+esac
